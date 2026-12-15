@@ -154,16 +154,18 @@ export function WindowGroupTabs() {
         {tabs.map((tab, index) => {
           const remote = resolveTabRemote(tab.root, tab.remoteHost);
           const colorName = remote ? basename(remote.path) || tab.name : tab.name;
-          const tabTitle = remote ? `${remote.kindLabel}: ${remote.host} — ${remote.path}` : (tab.root ?? tab.name);
+          const baseTitle = remote ? `${remote.kindLabel}: ${remote.host} — ${remote.path}` : (tab.root ?? tab.name);
+          const tabTitle = tab.dormant ? `${baseTitle} (${tx("Sleeping")})` : baseTitle;
           return (
             <div
               ref={(el) => {
                 if (el) itemRefs.current.set(tab.label, el);
                 else itemRefs.current.delete(tab.label);
               }}
-              className={`${styles.item} ${tab.current ? styles.selected : ""} ${dragging === tab.label ? styles.dragging : ""} ${drop === index ? styles.dropBefore : ""} ${drop === tabs.length && index === tabs.length - 1 ? styles.dropAfter : ""}`}
+              className={`${styles.item} ${tab.current ? styles.selected : ""} ${tab.dormant ? styles.dormant : ""} ${dragging === tab.label ? styles.dragging : ""} ${drop === index ? styles.dropBefore : ""} ${drop === tabs.length && index === tabs.length - 1 ? styles.dropAfter : ""}`}
               key={tab.label}
               data-project-tab={tab.label}
+              data-dormant={tab.dormant ? "" : undefined}
               data-tinted={tab.root && tabColorOverride(tab.root) ? "" : undefined}
               style={tabColorVars(colorName, tab.root ? tabColorOverride(tab.root) : null) as CSSProperties}
               onPointerDown={(e) => {
@@ -199,6 +201,14 @@ export function WindowGroupTabs() {
                     label: tx("Change Project Color…"),
                     run: () => executeAction("window.setTabColor", tab.label),
                   },
+                  ...(!tab.current && !tab.dormant && !remote
+                    ? [
+                        {
+                          label: tx("Hibernate Tab"),
+                          run: () => executeAction("window.hibernateTab", tab.label),
+                        },
+                      ]
+                    : []),
                   { kind: "separator" },
                   {
                     label: "Close Tab",

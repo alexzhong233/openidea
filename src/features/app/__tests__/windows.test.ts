@@ -10,6 +10,7 @@ const windowOpenProject = vi.fn();
 const windowOpenFiles = vi.fn();
 const windowGroupJoin = vi.fn();
 const windowGroupSelect = vi.fn();
+const windowGroupHibernate = vi.fn();
 const windowTakeLaunch = vi.fn();
 const windowCompleteLaunch = vi.fn();
 const wslResolve = vi.fn();
@@ -62,6 +63,7 @@ vi.mock("@/platform/ipc", async (orig) => {
       windowOpenFiles: (...a: unknown[]) => windowOpenFiles(...a),
       windowGroupJoin: (...a: unknown[]) => windowGroupJoin(...a),
       windowGroupSelect: (...a: unknown[]) => windowGroupSelect(...a),
+      windowGroupHibernate: (...a: unknown[]) => windowGroupHibernate(...a),
       windowTakeLaunch: () => windowTakeLaunch(),
       windowCompleteLaunch: () => windowCompleteLaunch(),
       wslResolve: (p: string) => wslResolve(p),
@@ -899,6 +901,7 @@ describe("Project tabs", () => {
         "window.nextTab",
         "window.previousTab",
         "window.closeTab",
+        "window.hibernateTab",
         "window.closeOtherTabs",
         "window.closeTabsToLeft",
         "window.closeTabsToRight",
@@ -914,6 +917,10 @@ describe("Project tabs", () => {
       expect(isActionEnabled(windowActions().find((a) => a.id === "window.new")!)).toBe(false);
       expect(await executeAction("window.selectTab", "main")).toBe(true);
       expect(windowGroupSelect).toHaveBeenCalledWith("main");
+
+      windowGroupHibernate.mockResolvedValueOnce({ status: "ok", data: null });
+      expect(await executeAction("window.hibernateTab", "project-1")).toBe(true);
+      expect(windowGroupHibernate).toHaveBeenCalledWith("project-1");
 
       // Outside a window group, tab actions still honour `when: "windowGrouped"`.
       useWindowGroup.setState({ tabs: [] });

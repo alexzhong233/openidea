@@ -53,6 +53,9 @@
   background: var(--bg-island);
   color: var(--fg);
 }
+.dormant .tab {
+  opacity: 0.68;
+}
 /* Only a user-chosen colour tints the tab; the default keeps the plain surface. */
 .item[data-tinted] {
   --tab-tint-mix: color-mix(in srgb, var(--project-color) 12%, transparent);

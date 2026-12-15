@@ -64,4 +64,22 @@ it("offers the tab row's actions on the clicked project window", () => {
   expect(item("Close Tabs to the Right").disabled).toBe(false);
   void item("Close Other Tabs").run?.();
   expect(executeAction).toHaveBeenLastCalledWith("window.closeOtherTabs", "project-1");
+  void item("Hibernate Tab").run?.();
+  expect(executeAction).toHaveBeenLastCalledWith("window.hibernateTab", "project-1");
+});
+
+it("marks dormant tabs in the project window rail and hides Hibernate Tab on them", () => {
+  useWindowGroup.setState({
+    tabs: [
+      { label: "main", name: "Frontend", root: "/front", current: true },
+      { label: "dormant-1", name: "Backend", root: "/back", current: false, dormant: true },
+    ],
+  });
+  render(<ProjectWindowRail showNames />);
+  const backendBtn = screen.getByRole("button", { name: "Backend" });
+  expect(backendBtn).toHaveAttribute("data-dormant", "");
+  fireEvent.contextMenu(backendBtn);
+  expect(useContextMenuStore.getState().menu!.items.some((i) => "label" in i && i.label === "Hibernate Tab")).toBe(
+    false,
+  );
 });

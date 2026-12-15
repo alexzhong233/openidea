@@ -14218,5 +14218,11 @@
   "{name} is not compiled yet": "{name} 尚未编译",
   "{name} changed since it was compiled": "{name} 在编译后已更改",
   "Show Bytecode works on a Java source file": "请在 Java 源文件中使用“显示字节码”",
-  "No class at the caret to show the bytecode of": "光标处没有可显示字节码的类"
+  "No class at the caret to show the bytecode of": "光标处没有可显示字节码的类",
+  "Hibernate Tab": "休眠标签页",
+  "Hibernate Project Tab": "休眠项目标签页",
+  "Sleeping": "休眠中",
+  "Hibernate inactive project tabs after": "闲置后台项目标签页自动休眠时间",
+  "minutes": "分钟",
+  "Release memory for idle background project tabs without unsaved changes or running tasks. Set to 0 to disable.": "自动释放无未保存更改且无运行中任务的闲置后台项目标签页内存。设为 0 可禁用。"
 }

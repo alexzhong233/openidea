@@ -587,6 +587,16 @@ export function windowActions(): Action[] {
       },
     },
     {
+      id: "window.hibernateTab",
+      title: "Hibernate Project Tab",
+      hidden: true,
+      when: "windowGrouped",
+      whileProjectOpens: true,
+      run: async ({ arg }) => {
+        if (typeof arg === "string") await call(commands.windowGroupHibernate(arg));
+      },
+    },
+    {
       id: "window.closeOtherTabs",
       title: "Close Other Project Tabs",
       category: t("app.category.window"),

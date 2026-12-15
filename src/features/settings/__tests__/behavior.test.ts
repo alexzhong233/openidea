@@ -310,6 +310,14 @@ it("loads an old attach setting as ask", () => {
   expect(validateGeneralExtras({ openProjectIn: "tab" }).openProjectIn).toBe("tab");
 });
 
+it("defaults and clamps hibernateInactiveTabsMinutes", () => {
+  expect(validateGeneralExtras({}).hibernateInactiveTabsMinutes).toBe(15);
+  expect(validateGeneralExtras({ hibernateInactiveTabsMinutes: 0 }).hibernateInactiveTabsMinutes).toBe(0);
+  expect(validateGeneralExtras({ hibernateInactiveTabsMinutes: -5 }).hibernateInactiveTabsMinutes).toBe(0);
+  expect(validateGeneralExtras({ hibernateInactiveTabsMinutes: 9999 }).hibernateInactiveTabsMinutes).toBe(1440);
+  expect(validateGeneralExtras({ hibernateInactiveTabsMinutes: "fast" }).hibernateInactiveTabsMinutes).toBe(15);
+});
+
 it("clamps projectColorStrength to 10–70% and scales the header wash only when it leaves the 22% default", () => {
   expect(validateAppearanceExtras({}).projectColorStrength).toBe(22);
   expect(validateAppearanceExtras({ projectColorStrength: 2 }).projectColorStrength).toBe(10);

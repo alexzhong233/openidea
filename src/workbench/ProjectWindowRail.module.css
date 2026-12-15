@@ -38,6 +38,9 @@
   background: var(--bg-stripe-selected);
   color: var(--fg-emphasis);
 }
+.dormant {
+  opacity: 0.65;
+}
 .button:focus-visible {
   outline-offset: -2px;
 }

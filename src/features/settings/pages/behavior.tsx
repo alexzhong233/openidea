@@ -22,6 +22,7 @@ import { ColorSwatches, FormGroup, NumberInput, Row, SearchLabel, Select, Toggle
 import { useLabelMatch, useSearchQuery, useSetting } from "../components/context";
 import {
   IDLE_LIMITS,
+  HIBERNATE_TAB_MINUTES_LIMITS,
   PROJECT_COLOR_STRENGTH,
   TREE_STICKY_MAX_ROWS,
   type Antialiasing,
@@ -1236,6 +1237,15 @@ export const BEHAVIOR_PAGES: PageSpec[] = [
             label: "Open project in",
             keywords: ["New window", "Current window", "Ask"],
             component: OpenProjectInRow,
+          },
+          {
+            kind: "number",
+            key: "general.hibernateInactiveTabsMinutes",
+            label: "Hibernate inactive project tabs after",
+            ...HIBERNATE_TAB_MINUTES_LIMITS,
+            integer: true,
+            unit: "minutes",
+            hint: "Release memory for idle background project tabs without unsaved changes or running tasks. Set to 0 to disable.",
           },
           { kind: "custom", label: "Default directory", component: DefaultDirectoryRow },
         ],

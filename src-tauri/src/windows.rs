@@ -297,9 +297,19 @@ pub(crate) fn window_project_path(app: &AppHandle, label: &str) -> Option<PathBu
 /// Reopens a project saved at quit. Remote locations become a remote launch; a missing
 /// local folder is skipped. An already connected window is focused instead of duplicated.
 pub(crate) fn reopen_saved_window(app: &AppHandle, path: &Path) -> IdeResult<Option<WebviewWindow>> {
+    reopen_saved_window_with(app, path, false)
+}
+
+/// Wakes a dormant tab's project window, optionally hidden so it can join a tab group without flashing.
+pub(crate) fn wake_dormant_window(app: &AppHandle, path: &Path, hidden: bool) -> IdeResult<Option<WebviewWindow>> {
+    reopen_saved_window_with(app, path, hidden)
+}
+
+fn reopen_saved_window_with(app: &AppHandle, path: &Path, hidden: bool) -> IdeResult<Option<WebviewWindow>> {
     let Some(launch) = saved_project_launch(path) else {
         return Ok(None);
     };
+    let placement = if hidden { TabPlacement::RestoreHidden } else { TabPlacement::Restore };
     if let Some(remote) = launch.remote.clone() {
         let open = app.try_state::<AppState>().and_then(|s| s.remote_dev.window_of(&remote.target, &remote.path));
         if let Some(w) = open.and_then(|label| app.get_webview_window(&label)) {
@@ -312,12 +322,24 @@ pub(crate) fn reopen_saved_window(app: &AppHandle, path: &Path) -> IdeResult<Opt
             .next()
             .filter(|n| !n.is_empty() && *n != "~")
             .map(str::to_owned);
-        return Ok(Some(create_window_for(app, title, launch, TabPlacement::Restore)?));
+        return Ok(Some(create_window_for(app, title, launch, placement)?));
     }
     if let Some(w) = find_project_window(app, path) {
         return Ok(Some(w));
     }
-    Ok(Some(create_restored_window(app, path.to_path_buf())?))
+    if hidden {
+        let title = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        Ok(Some(create_window_for(app, title, launch, placement)?))
+    } else {
+        Ok(Some(create_restored_window(app, path.to_path_buf())?))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DormantTab {
+    pub path: PathBuf,
+    pub name: String,
+    pub remote_host: Option<String>,
 }
 
 #[derive(Default)]
@@ -327,6 +349,11 @@ pub struct WindowsState {
     /// Serialises writes of the saved session. Holds the previous run's session once read: it is
     /// read before this run first overwrites the file, so restoring still sees it.
     pub groups_persist: tokio::sync::Mutex<Option<Vec<ide_workspace::window_groups::SavedWindows>>>,
+    dormant_tabs: Mutex<HashMap<String, DormantTab>>,
+    dormant_serial: AtomicU64,
+    hibernating: Mutex<HashSet<String>>,
+    single_tab_closes: Mutex<HashSet<String>>,
+    backgrounded_at: Mutex<HashMap<String, std::time::Instant>>,
     launches: Mutex<HashMap<String, Launch>>,
     /// A taken launch still owns its window until the frontend finishes opening it.
     opening: Mutex<HashMap<String, Launch>>,
@@ -648,6 +675,66 @@ impl WindowsState {
 
     pub fn quitting(&self) -> bool {
         self.quitting.load(Ordering::SeqCst)
+    }
+
+    pub fn insert_dormant(&self, tab: DormantTab) -> String {
+        let id = self.dormant_serial.fetch_add(1, Ordering::Relaxed) + 1;
+        let label = format!("dormant-{id}");
+        self.dormant_tabs.lock().insert(label.clone(), tab);
+        label
+    }
+
+    pub fn dormant(&self, label: &str) -> Option<DormantTab> {
+        self.dormant_tabs.lock().get(label).cloned()
+    }
+
+    pub fn take_dormant(&self, label: &str) -> Option<DormantTab> {
+        self.dormant_tabs.lock().remove(label)
+    }
+
+    pub fn is_dormant(&self, label: &str) -> bool {
+        self.dormant_tabs.lock().contains_key(label)
+    }
+
+    pub fn find_dormant_by_path(&self, path: &Path) -> Option<String> {
+        self.dormant_tabs
+            .lock()
+            .iter()
+            .find_map(|(label, tab)| same_saved_project(&tab.path, path).then(|| label.clone()))
+    }
+
+    pub fn mark_hibernating(&self, label: &str) {
+        self.hibernating.lock().insert(label.to_owned());
+    }
+
+    pub fn take_hibernating(&self, label: &str) -> bool {
+        self.hibernating.lock().remove(label)
+    }
+
+    pub fn mark_single_tab_close(&self, label: &str) {
+        self.single_tab_closes.lock().insert(label.to_owned());
+    }
+
+    pub fn take_single_tab_close(&self, label: &str) -> bool {
+        self.single_tab_closes.lock().remove(label)
+    }
+
+    pub fn mark_backgrounded(&self, label: &str) {
+        self.backgrounded_at.lock().entry(label.to_owned()).or_insert_with(std::time::Instant::now);
+    }
+
+    pub fn clear_backgrounded(&self, label: &str) {
+        self.backgrounded_at.lock().remove(label);
+    }
+
+    pub fn stale_background_tabs(&self, min_idle: std::time::Duration) -> Vec<String> {
+        let now = std::time::Instant::now();
+        self.backgrounded_at
+            .lock()
+            .iter()
+            .filter(|(_, since)| now.saturating_duration_since(**since) >= min_idle)
+            .map(|(label, _)| label.clone())
+            .collect()
     }
 }
 
@@ -1150,7 +1237,7 @@ pub fn find_project_window(app: &AppHandle, root: &Path) -> Option<WebviewWindow
 }
 
 /// Hands `files` to the already loaded `window` (its frontend takes them on [`LAUNCH_EVENT`]) and focuses it.
-fn send_files(app: &AppHandle, window: &WebviewWindow, files: Vec<PathBuf>) {
+pub(crate) fn send_files(app: &AppHandle, window: &WebviewWindow, files: Vec<PathBuf>) {
     send_files_at(app, window, files, &[]);
 }
 
@@ -1351,6 +1438,8 @@ pub fn create_main_window(app: &AppHandle) -> IdeResult<WebviewWindow> {
 enum TabPlacement<'a> {
     /// Restoring a saved session: `window_groups::restore` groups them after creation.
     Restore,
+    /// Waking a dormant tab hidden until the caller merges and selects it.
+    RestoreHidden,
     /// Join this specific window's tab group.
     Anchor(&'a str),
     /// Normal new project window: follow `general.openProjectIn == "tab"` and macOS tabbing preference.
@@ -1390,8 +1479,9 @@ fn create_window_for(
 ) -> IdeResult<WebviewWindow> {
     let explicit_anchor = matches!(placement, TabPlacement::Anchor(_));
     let opens_project = launch.project.is_some() || launch.remote.is_some();
+    let hidden_restore = matches!(placement, TabPlacement::RestoreHidden);
     let tab_target = match placement {
-        TabPlacement::Restore | TabPlacement::Standalone => None,
+        TabPlacement::Restore | TabPlacement::RestoreHidden | TabPlacement::Standalone => None,
         TabPlacement::Anchor(label) => app.get_webview_window(label),
         TabPlacement::Auto if opens_project && crate::window_groups::open_in_tab_enabled(app) => {
             crate::window_groups::merge_anchor(app, None)
@@ -1427,7 +1517,7 @@ fn create_window_for(
         config.center = false;
     }
     app.state::<WindowsState>().set_launch(&label, launch);
-    if tab_target.is_some() {
+    if tab_target.is_some() || hidden_restore {
         #[cfg(target_os = "macos")]
         JOINING_GROUP.lock().push(label.clone());
         // Selecting it in the group shows it; shown before, a window opened over a fullscreen
@@ -1439,11 +1529,14 @@ fn create_window_for(
     drop(creating);
     // Plugins hear of the window from the main thread's queue; forget it after them.
     #[cfg(target_os = "macos")]
-    if tab_target.is_some() {
+    if tab_target.is_some() || hidden_restore {
         let joined = label.clone();
         let _ = app.run_on_main_thread(move || JOINING_GROUP.lock().retain(|l| *l != joined));
     }
     let window = window?;
+    if hidden_restore {
+        return Ok(window);
+    }
     if let Some(target) = tab_target {
         match crate::window_groups::join(app, target.label(), window.label()) {
             Ok(()) => {
@@ -1546,6 +1639,9 @@ pub fn open_project_window(
         }
         return Ok(OpenOutcome::Focused { label: w.label().to_owned() });
     }
+    if let Some(label) = crate::window_groups::wake_dormant_by_path(app, &root, &files, tab_anchor)? {
+        return Ok(OpenOutcome::Focused { label });
+    }
     if !new_window {
         return Ok(OpenOutcome::Current);
     }
@@ -1599,6 +1695,10 @@ pub fn open_remote_window(
             focus(w);
         }
         return Ok(OpenOutcome::Focused { label: w.label().to_owned() });
+    }
+    let remote_loc = PathBuf::from(crate::remote_dev::remote_location(target, path));
+    if let Some(label) = crate::window_groups::wake_dormant_by_path(app, &remote_loc, &[], tab_anchor)? {
+        return Ok(OpenOutcome::Focused { label });
     }
     if !new_window {
         return Ok(OpenOutcome::Current);

@@ -3496,6 +3496,7 @@ export const commands = {
 	windowGroupCloseTabs: (keep: string, labels: string[]) => typedError<null, IdeError>(__TAURI_INVOKE("window_group_close_tabs", { keep, labels })),
 	windowGroupCurrent: () => typedError<WindowTab_Serialize[], IdeError>(__TAURI_INVOKE("window_group_current")),
 	windowGroupDetach: (label: string) => typedError<null, IdeError>(__TAURI_INVOKE("window_group_detach", { label })),
+	windowGroupHibernate: (label: string) => typedError<null, IdeError>(__TAURI_INVOKE("window_group_hibernate", { label })),
 	/**
 	 *  Adds window `label` to this window's group as a new project tab and selects it. Unlike
 	 *  [`window_group_merge`], unrelated windows keep their own group.
@@ -11728,6 +11729,8 @@ export type GeneralSettings = {
 	/**  Save all files after `idle_seconds` without input. */
 	saveOnIdle?: boolean,
 	idleSeconds?: number,
+	/**  Hibernate idle background project tabs after this many minutes (`0` disables). */
+	hibernateInactiveTabsMinutes?: number,
 	dateFormat?: DateFormatSettings,
 	/**
 	 *  File › Power Save Mode: no automatic popups (completion, parameter info,
@@ -22243,6 +22246,7 @@ export type WindowTab_Deserialize = {
 	root: IpcPath | null,
 	current: boolean,
 	remoteHost?: string | null,
+	dormant?: boolean,
 };
 
 export type WindowTab_Serialize = {
@@ -22251,6 +22255,7 @@ export type WindowTab_Serialize = {
 	root: IpcPath | null,
 	current: boolean,
 	remoteHost?: string | null,
+	dormant?: boolean,
 };
 
 /**  A workbench event delivered to plugins. */

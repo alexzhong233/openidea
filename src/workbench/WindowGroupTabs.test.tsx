@@ -100,6 +100,38 @@ it("moves any tab to a new window from its own arrow, without selecting it first
   expect(executeAction).not.toHaveBeenCalledWith("window.selectTab", "project-1");
 });
 
+it("marks dormant tabs and exposes Hibernate Tab only on background live local tabs", () => {
+  useWindowGroup.setState({
+    tabs: [
+      { label: "main", name: "Frontend", root: "/front", current: true },
+      { label: "project-1", name: "Backend", root: "/back", current: false },
+      { label: "dormant-1", name: "Docs", root: "/docs", current: false, dormant: true },
+    ],
+  });
+  render(<WindowGroupTabs />);
+  const docsBtn = screen.getByRole("tab", { name: "Docs" });
+  expect(docsBtn).toHaveAttribute("title", "/docs (Sleeping)");
+  expect(docsBtn.closest("[data-project-tab='dormant-1']")).toHaveAttribute("data-dormant", "");
+
+  fireEvent.contextMenu(screen.getByRole("tab", { name: "Frontend" }));
+  expect(useContextMenuStore.getState().menu!.items.some((i) => "label" in i && i.label === "Hibernate Tab")).toBe(
+    false,
+  );
+
+  fireEvent.contextMenu(docsBtn);
+  expect(useContextMenuStore.getState().menu!.items.some((i) => "label" in i && i.label === "Hibernate Tab")).toBe(
+    false,
+  );
+
+  fireEvent.contextMenu(screen.getByRole("tab", { name: "Backend" }));
+  const item = useContextMenuStore.getState().menu!.items.find((i) => "label" in i && i.label === "Hibernate Tab") as {
+    run?: () => unknown;
+  };
+  expect(item).toBeTruthy();
+  void item.run?.();
+  expect(executeAction).toHaveBeenLastCalledWith("window.hibernateTab", "project-1");
+});
+
 it("offers Move Tab to New Window for every tab in its context menu", () => {
   render(<WindowGroupTabs />);
   fireEvent.contextMenu(screen.getByRole("tab", { name: "Backend" }));
