@@ -1,0 +1,66 @@
+name: Build Windows x64
+
+on:
+  push:
+    branches:
+      - "build/win-*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build-windows:
+    name: Build (Windows x64)
+    runs-on: windows-latest
+    env:
+      OPENIDEA_BUILD: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: x86_64-pc-windows-msvc
+          cache-on-failure: true
+      - run: pnpm install --frozen-lockfile
+      - name: Hide mobile config
+        shell: bash
+        run: rm -f mobile/tauri.conf.json
+      - name: Build Windows installers and binary
+        shell: bash
+        run: pnpm exec tauri build --target x86_64-pc-windows-msvc --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          $dir = "target/x86_64-pc-windows-msvc/release"
+          $outDir = "dist-windows"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $files = @("$dir/openidea.exe")
+          if (Test-Path "$dir/WebView2Loader.dll") {
+            $files += "$dir/WebView2Loader.dll"
+          }
+          Compress-Archive -Path $files -DestinationPath "$outDir/OpenIDEA_windows_x64_portable.zip" -Force
+          Get-ChildItem "$dir/bundle/nsis/*.exe" -ErrorAction SilentlyContinue | Copy-Item -Destination $outDir
+          Get-ChildItem "$dir/bundle/msi/*.msi" -ErrorAction SilentlyContinue | Copy-Item -Destination $outDir
+          Get-ChildItem $outDir
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openidea-windows-x64
+          path: dist-windows/*
+          retention-days: 14
