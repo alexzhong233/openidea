@@ -827,6 +827,7 @@ export function installHibernationGuard(): () => void {
     "pullRequestDraft",
     "unsavedAutomationPrompt",
     "unsavedReviewDrafts",
+    "unsavedGitHubReviewComment",
     "popupOpen",
   ] as const;
   const offKeys = useContextKeys.subscribe((state, previous) => {
